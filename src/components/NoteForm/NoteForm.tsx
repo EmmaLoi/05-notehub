@@ -1,12 +1,13 @@
 import { Formik, Form, Field, ErrorMessage } from 'formik';
 import type { FormikHelpers } from 'formik';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import * as Yup from 'yup';
+import { createNote } from '../../services/noteService';
 import type { NewNote, NoteTag } from '../../types/note';
 import css from './NoteForm.module.css';
 
 interface NoteFormProps {
-  onSubmit: (note: NewNote) => Promise<void>;
-  onCancel: () => void;
+  onClose: () => void;
 }
 
 const tags: NoteTag[] = ['Todo', 'Work', 'Personal', 'Meeting', 'Shopping'];
@@ -32,7 +33,20 @@ const validationSchema = Yup.object({
     .required('Tag is required'),
 });
 
-export default function NoteForm({ onSubmit, onCancel }: NoteFormProps) {
+export default function NoteForm({ onClose }: NoteFormProps) {
+  const queryClient = useQueryClient();
+
+  const createMutation = useMutation({
+    mutationKey: ['notes', 'create'],
+    mutationFn: createNote,
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ['notes'],
+      });
+      onClose();
+    },
+  });
+
   const handleSubmit = async (
     values: NewNote,
     helpers: FormikHelpers<NewNote>,
@@ -40,7 +54,7 @@ export default function NoteForm({ onSubmit, onCancel }: NoteFormProps) {
     helpers.setStatus(undefined);
 
     try {
-      await onSubmit({
+      await createMutation.mutateAsync({
         ...values,
         title: values.title.trim(),
       });
@@ -91,7 +105,7 @@ export default function NoteForm({ onSubmit, onCancel }: NoteFormProps) {
             <ErrorMessage name="tag" component="span" className={css.error} />
           </div>
 
-          {status && (
+          {typeof status === 'string' && (
             <p className={css.error} role="alert">
               {status}
             </p>
@@ -101,17 +115,17 @@ export default function NoteForm({ onSubmit, onCancel }: NoteFormProps) {
             <button
               type="button"
               className={css.cancelButton}
-              onClick={onCancel}
-              disabled={isSubmitting}
+              onClick={onClose}
+              disabled={isSubmitting || createMutation.isPending}
             >
               Cancel
             </button>
             <button
               type="submit"
               className={css.submitButton}
-              disabled={isSubmitting}
+              disabled={isSubmitting || createMutation.isPending}
             >
-              {isSubmitting ? 'Creating...' : 'Create note'}
+              {createMutation.isPending ? 'Creating...' : 'Create note'}
             </button>
           </div>
         </Form>
